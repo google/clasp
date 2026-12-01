@@ -20,6 +20,7 @@ import {fileURLToPath} from 'url';
 import {expect} from 'chai';
 import {afterEach, beforeEach, describe, it} from 'mocha';
 import mockfs from 'mock-fs';
+import nock from 'nock';
 import {useChaiExtensions} from '../helpers.js';
 import {mockOAuthRefreshRequest, mockRunFunction, resetMocks, setupMocks} from '../mocks.js';
 import {runCommand} from './utils.js';
@@ -55,6 +56,47 @@ describe('Run function command', function () {
         functionName: 'myFunction',
       });
       const out = await runCommand(['run-function', 'myFunction', '--json']);
+      const json = JSON.parse(out.stdout);
+      expect(json.response).to.equal('mock result');
+      expect(json.error).to.be.undefined;
+    });
+
+    it('should run a non-dev function from an API executable deployment', async function () {
+      nock('https://script.googleapis.com')
+        .get('/v1/projects/mock-script-id/deployments')
+        .query(true)
+        .reply(200, {
+          deployments: [
+            {
+              deploymentId: 'api-deployment-id',
+              deploymentConfig: {scriptId: 'mock-script-id', manifestFileName: 'appsscript', versionNumber: 1},
+              entryPoints: [{entryPointType: 'EXECUTION_API'}],
+            },
+          ],
+        });
+      mockRunFunction({
+        scriptId: 'api-deployment-id',
+        functionName: 'myFunction',
+      });
+      const out = await runCommand(['run-function', 'myFunction', '--nondev', '--json']);
+      const json = JSON.parse(out.stdout);
+      expect(json.response).to.equal('mock result');
+      expect(json.error).to.be.undefined;
+    });
+
+    it('should pass an explicit deployment ID', async function () {
+      mockRunFunction({
+        scriptId: 'explicit-deployment-id',
+        functionName: 'myFunction',
+      });
+      const out = await runCommand([
+        'run-function',
+        'myFunction',
+        '--nondev',
+        '--deployment-id',
+        'explicit-deployment-id',
+        '--json',
+      ]);
       const json = JSON.parse(out.stdout);
       expect(json.response).to.equal('mock result');
       expect(json.error).to.be.undefined;
