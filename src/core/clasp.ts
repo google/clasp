@@ -130,7 +130,7 @@ export class Clasp {
     if (!path.isAbsolute(contentDir)) {
       contentDir = path.resolve(this.options.files.projectRootDir, contentDir);
     }
-    const projectRootDir = this.options.files.projectRootDir;
+    const projectRootDir = path.resolve(this.options.files.projectRootDir);
     if (contentDir !== projectRootDir && !isInside(projectRootDir, contentDir)) {
       throw new Error(
         `Security Error: Content directory "${contentDir}" resolves outside the project root "${projectRootDir}". ` +
@@ -203,12 +203,13 @@ export async function initClaspInstance(options: InitOptions): Promise<Clasp> {
   // String-based filtering is bypassable (..\\, %2e%2e/, Unicode, etc).
   // Rely solely on resolved path validation for security.
   const contentDir = path.resolve(projectRoot.rootDir, rawSrcDir);
+  const absoluteRootDir = path.resolve(projectRoot.rootDir);
   const rootDirReal = await fs.realpath(projectRoot.rootDir).catch(() => projectRoot.rootDir);
   const contentDirReal = await fs.realpath(contentDir).catch(() => contentDir);
 
   // Strict validation: resolved path must be rootDir or properly inside it, both lexically and physically (realpath)
   const isValid =
-    (contentDir === projectRoot.rootDir || isInside(projectRoot.rootDir, contentDir)) &&
+    (contentDir === absoluteRootDir || isInside(absoluteRootDir, contentDir)) &&
     (allowSymlinks || contentDirReal === rootDirReal || isInside(rootDirReal, contentDirReal));
 
   if (!isValid) {
