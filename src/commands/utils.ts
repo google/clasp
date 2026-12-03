@@ -32,6 +32,7 @@ export interface GlobalOptions {
   readonly project?: string;
   readonly user?: string;
   readonly allowSymlinks?: boolean;
+  readonly skipClientIdWarning?: boolean;
   readonly clasp: Clasp;
   readonly authInfo: AuthInfo;
 }
