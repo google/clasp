@@ -53,6 +53,7 @@ import {dirname} from 'path';
 import {fileURLToPath} from 'url';
 import {readPackageUpSync} from 'read-package-up';
 import {initAuth} from '../auth/auth.js';
+import {getOAuthClientType} from '../auth/oauth_client.js';
 import {initClaspInstance} from '../core/clasp.js';
 import {intl} from '../intl.js';
 
@@ -106,6 +107,14 @@ export function makeProgram(exitOverride?: (err: CommanderError) => void) {
       allowSymlinks: opts.allowSymlinks, // Flag to allow symlinks for credentials
     });
 
+    if (!opts.skipClientIdWarning && getOAuthClientType(auth.credentials?._clientId) === 'google-provided') {
+      const warningMsg = intl.formatMessage({
+        defaultMessage:
+          'The default OAuth client for Clasp will be disabled on March 1st, 2027. Reauthorize clasp using your own project and Client ID. See https://github.com/google/clasp#bring-your-own-projectcredentials',
+      });
+      console.error(warningMsg);
+    }
+
     // Initialize the main Clasp instance with the (potentially) authenticated client
     // and paths to project config and ignore files.
     const clasp = await initClaspInstance({
@@ -134,6 +143,11 @@ export function makeProgram(exitOverride?: (err: CommanderError) => void) {
   program.option('--adc', 'Use the application default credentials from the environment.');
   program.option('--json', 'Show output in JSON format');
   program.option('--allow-symlinks', 'Allow symlinked local files and directories to be pushed or pulled');
+  program.addOption(
+    new Option('--skip-client-id-warning', 'Skip warning when using the default OAuth client ID.').env(
+      'CLASP_SKIP_CLIENT_ID_WARNING',
+    ),
+  );
   program.addOption(
     new Option('-I, --ignore <file>', "path to an ignore file or a folder with a '.claspignore' file.").env(
       'clasp_config_ignore',

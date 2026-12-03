@@ -10,6 +10,11 @@ Note: This is not an officially supported Google product.
 
 > Develop [Apps Script](https://developers.google.com/apps-script/) projects locally using clasp (**C**ommand **L**ine **A**pps **S**cript **P**rojects).
 
+> [!WARNING]
+> The default OAuth client for Clasp will be disabled on **March 1st, 2027**. Reauthorize clasp using your own project and Client ID — see [Bring your own project/credentials](#bring-your-own-projectcredentials).
+>
+> Until then, commands authorized with the default OAuth client will print a warning to `stderr`. You can suppress this warning by passing `--skip-client-id-warning` or setting the `CLASP_SKIP_CLIENT_ID_WARNING` environment variable.
+
 <!-- GIF bash prompt: PS1='\[\033[38;5;9m\]❤  \[$(tput sgr0)\]' -->
 <!-- Width: 888px -->
 <!-- Commands:
@@ -357,6 +362,7 @@ a `.claspignore` file, set this option to true.
 - `--auth <file>`: (**DEPRECATED**) Reads credentials from a file other than `.clasprc.json`. Use the `--user` option to maintain multiple authorized accounts.
 - `--ignore <file>`: Reads ignore patterns from a file other than `.claspignore`.
 - `--json`: Show output in JSON format.
+- `--skip-client-id-warning`: Suppresses the deprecation warning when authorized with the default OAuth client ID. Can also be set via the `CLASP_SKIP_CLIENT_ID_WARNING` environment variable.
 
 ### Login
 
