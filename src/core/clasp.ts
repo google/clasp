@@ -84,7 +84,7 @@ export class Clasp {
     this.files = new Files(options);
     this.project = new Project(options);
     this.logs = new Logs(options);
-    this.functions = new Functions(options);
+    this.functions = new Functions(options, this.project);
   }
 
   async authorizedUser() {

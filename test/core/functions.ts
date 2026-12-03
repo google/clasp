@@ -164,6 +164,108 @@ describe('Function operations', function () {
       const res = await clasp.functions.runFunction('myFunction', [{a: 'test'}]);
       expect(res.response?.result).to.equal('Hello');
     });
+
+    it('should use an API executable deployment in non-dev mode', async function () {
+      nock('https://script.googleapis.com')
+        .get('/v1/projects/mock-script-id/deployments')
+        .query(true)
+        .reply(200, {
+          deployments: [
+            {
+              deploymentId: 'head-deployment-id',
+              deploymentConfig: {scriptId: 'mock-script-id', manifestFileName: 'appsscript'},
+            },
+            {
+              deploymentId: 'api-deployment-id',
+              deploymentConfig: {scriptId: 'mock-script-id', manifestFileName: 'appsscript', versionNumber: 1},
+              entryPoints: [{entryPointType: 'EXECUTION_API'}],
+            },
+          ],
+        });
+      nock('https://script.googleapis.com')
+        .post('/v1/scripts/api-deployment-id:run', body => {
+          expect(body.function).to.equal('myFunction');
+          expect(body.devMode).to.be.false;
+          return true;
+        })
+        .reply(200, {
+          done: true,
+          response: {
+            result: 'Hello',
+          },
+        });
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      const res = await clasp.functions.runFunction('myFunction', [], false);
+      expect(res.response?.result).to.equal('Hello');
+    });
+
+    it('should use an explicitly provided deployment ID', async function () {
+      nock('https://script.googleapis.com')
+        .post('/v1/scripts/explicit-deployment-id:run', body => {
+          expect(body.function).to.equal('myFunction');
+          expect(body.devMode).to.be.false;
+          return true;
+        })
+        .reply(200, {
+          done: true,
+          response: {
+            result: 'Hello',
+          },
+        });
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      const res = await clasp.functions.runFunction('myFunction', [], false, 'explicit-deployment-id');
+      expect(res.response?.result).to.equal('Hello');
+    });
+
+    it('should reject non-dev mode without an API executable deployment', async function () {
+      nock('https://script.googleapis.com')
+        .get('/v1/projects/mock-script-id/deployments')
+        .query(true)
+        .reply(200, {
+          deployments: [
+            {
+              deploymentId: 'head-deployment-id',
+              deploymentConfig: {scriptId: 'mock-script-id', manifestFileName: 'appsscript'},
+            },
+          ],
+        });
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      await expect(clasp.functions.runFunction('myFunction', [], false)).to.eventually.be.rejectedWith(
+        /No API-executable deployment found/,
+      );
+    });
+
+    it('should reject non-dev mode with multiple API executable deployments', async function () {
+      nock('https://script.googleapis.com')
+        .get('/v1/projects/mock-script-id/deployments')
+        .query(true)
+        .reply(200, {
+          deployments: [
+            {
+              deploymentId: 'api-deployment-id-1',
+              deploymentConfig: {scriptId: 'mock-script-id', manifestFileName: 'appsscript', versionNumber: 1},
+              entryPoints: [{entryPointType: 'EXECUTION_API'}],
+            },
+            {
+              deploymentId: 'api-deployment-id-2',
+              deploymentConfig: {scriptId: 'mock-script-id', manifestFileName: 'appsscript', versionNumber: 2},
+              entryPoints: [{entryPointType: 'EXECUTION_API'}],
+            },
+          ],
+        });
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      await expect(clasp.functions.runFunction('myFunction', [], false)).to.eventually.be.rejectedWith(
+        /Multiple API-executable deployments found/,
+      );
+    });
   });
 
   describe('with invalid project, authenticated', function () {

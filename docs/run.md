@@ -67,6 +67,7 @@ After setup, you can remotely execute Apps Script functions from `clasp`:
 - Type `clasp run`. You'll be prompted for which function you want to run. Select and press **Enter**.
 - The result is displayed in the output.
 - You can also run functions directly. i.e. `clasp run helloWorld`.
+- For non-dev mode, `clasp run --nondev` uses the project's API-executable deployment. If the project has more than one, pass `--deployment-id <deploymentId>`.
 
 If you get an "Script API executable not published/deployed." error, deploy your script as an API Executable:
 

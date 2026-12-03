@@ -703,12 +703,14 @@ Below is a short summary:
 
 - `<functionName>`: The name of the function in the script that you want to run.
 - `--nondev`: If true, runs the function in non-devMode.
+- `-d <deploymentId>` `--deployment-id <deploymentId>`: The deployment ID to execute the function from.
 - `-p <paramString>` `--params <paramString>`: A JSON string array of parameters to pass to the function
 
 #### Examples
 
 - `clasp run-function 'sendEmail'`
 - `clasp run-function 'addOptions' -p '["string", 123, {"test": "for"}, true]'`
+- `clasp run-function 'sendEmail' --nondev --deployment-id <deploymentId>`
 
 ### List/Enable/Disable Google APIs
 
@@ -749,7 +751,7 @@ Displays the help function.
 
 > **NOTE**: This command requires you to [bring your own Google API credentials](/docs/run.md).
 
-- [`clasp run-function [functionName] [--nondev] [--params <StringArray>]`](#run)
+- [`clasp run-function [functionName] [--nondev] [--deployment-id <id>] [--params <StringArray>]`](#run)
 
 ## Troubleshooting
 

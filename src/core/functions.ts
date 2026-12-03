@@ -18,6 +18,7 @@
 import Debug from 'debug';
 import {google} from 'googleapis';
 
+import {Project} from './project.js';
 import {ClaspOptions, assertAuthenticated, assertScriptConfigured, handleApiError} from './utils.js';
 
 const debug = Debug('clasp:core');
@@ -28,9 +29,11 @@ const debug = Debug('clasp:core');
  */
 export class Functions {
   private options: ClaspOptions;
+  private project: Project;
 
-  constructor(options: ClaspOptions) {
+  constructor(options: ClaspOptions, project: Project) {
     this.options = options;
+    this.project = project;
   }
 
   /**
@@ -65,12 +68,14 @@ export class Functions {
    * These will be JSON-stringified.
    * @param {boolean} [devMode=true] - Whether to run the function in development mode.
    * Dev mode executes the latest saved code instead of the last deployed version.
+   * @param {string} [deploymentId] - The deployment ID to execute. Required for
+   * non-dev mode when the project has more than one API-executable deployment.
    * @returns {Promise<any>} A promise that resolves to the response from the function execution,
    * or undefined if an error occurs before the API call.
    * @throws {Error} If there's an API error, authentication/configuration issues,
    * or if the function execution itself returns an error.
    */
-  async runFunction(functionName: string, parameters: unknown[], devMode = true) {
+  async runFunction(functionName: string, parameters: unknown[], devMode = true, deploymentId?: string) {
     debug('Running script function %s', functionName);
     assertAuthenticated(this.options);
     assertScriptConfigured(this.options);
@@ -78,10 +83,11 @@ export class Functions {
     const credentials = this.options.credentials;
     const scriptId = this.options.project.scriptId;
     const script = google.script({version: 'v1', auth: credentials});
+    const executionId = deploymentId ?? (devMode ? scriptId : await this.findExecutionApiDeploymentId());
 
     try {
       const request = {
-        scriptId,
+        scriptId: executionId,
         requestBody: {
           function: functionName,
           parameters: parameters ?? [],
@@ -97,5 +103,30 @@ export class Functions {
     } catch (error) {
       handleApiError(error);
     }
+  }
+
+  /**
+   * Finds the deployment ID to use for non-dev mode. The Apps Script API
+   * requires an API-executable deployment ID in the `scriptId` path field.
+   */
+  private async findExecutionApiDeploymentId(): Promise<string> {
+    const deployments = await this.project.listDeployments();
+    const executionApiDeployments = deployments.results.filter(
+      deployment =>
+        deployment.deploymentId &&
+        deployment.entryPoints?.some(entryPoint => entryPoint.entryPointType === 'EXECUTION_API'),
+    );
+
+    if (executionApiDeployments.length === 1) {
+      return executionApiDeployments[0].deploymentId!;
+    }
+    if (executionApiDeployments.length === 0) {
+      throw new Error(
+        'No API-executable deployment found. Create one with "clasp create-deployment" or pass --deployment-id.',
+      );
+    }
+    throw new Error(
+      'Multiple API-executable deployments found. Pass --deployment-id to choose which deployment to run.',
+    );
   }
 }
