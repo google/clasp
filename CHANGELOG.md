@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.5.0](https://github.com/google/clasp/compare/v3.4.1...v3.5.0) (2026-12-03)
+
+
+### Features
+
+* **auth:** warn on default OAuth client ID usage ([#1188](https://github.com/google/clasp/issues/1188)) ([3b02173](https://github.com/google/clasp/commit/3b02173a5de19f4f268e498a74280df3ecb27020))
+
+
+### Bug Fixes
+
+* resolve relative --project root in path traversal checks ([#1186](https://github.com/google/clasp/issues/1186)) ([1fb2b83](https://github.com/google/clasp/commit/1fb2b8316b3de60ec9e306201b85aa4cb7e33c1e)), refs [#1185](https://github.com/google/clasp/issues/1185)
+* use API executable deployment ID for run --nondev ([#1184](https://github.com/google/clasp/issues/1184)) ([1404c01](https://github.com/google/clasp/commit/1404c01349c57c104a133712632ddd3f55f17f25))
+
 ## [3.4.1](https://github.com/google/clasp/compare/v3.4.0...v3.4.1) (2026-08-28)
 
 
