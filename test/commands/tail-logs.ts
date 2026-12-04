@@ -62,14 +62,37 @@ describe('Tail logs command', function () {
       expect(out.stdout).to.contain('test log');
     });
 
-    it('should print logs in json', async function () {
+    it('should print logs as valid JSON', async function () {
       mockListLogEntries({
         projectId: 'mock-gcp-project',
       });
       const out = await runCommand(['tail-logs', '--json']);
-      expect(out.stdout).to.contain('"severity": "INFO"');
-      expect(out.stdout).to.contain('"function_name": "myFunction"');
-      expect(out.stdout).to.contain('"textPayload": "test log"');
+      expect(out.stdout).to.not.contain('PAST');
+      const lines = out.stdout.trim().split('\n');
+      expect(lines).to.have.length(1);
+      const entry = JSON.parse(lines[0]);
+      expect(entry.severity).to.equal('INFO');
+      expect(entry.resource.labels.function_name).to.equal('myFunction');
+      expect(entry.textPayload).to.equal('test log');
+    });
+
+    it('should print one JSON object per log entry', async function () {
+      const entries = ['first log', 'second log'].map((textPayload, index) => ({
+        timestamp: `2023-10-27T10:00:0${index}Z`,
+        logName: 'projects/mock-gcp-project/logs/stdout',
+        severity: 'INFO',
+        insertId: `test-insert-id-${index}`,
+        resource: {
+          type: 'app_script_function',
+          labels: {project_id: 'mock-gcp-project', function_name: 'myFunction'},
+        },
+        textPayload,
+      }));
+      mockListLogEntries({projectId: 'mock-gcp-project', entries});
+      const out = await runCommand(['tail-logs', '--json']);
+      const lines = out.stdout.trim().split('\n');
+      expect(lines).to.have.length(2);
+      expect(lines.map(line => JSON.parse(line).textPayload)).to.have.members(['first log', 'second log']);
     });
 
     it('should print logs without timestamps', async function () {
