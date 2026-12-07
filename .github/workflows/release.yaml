@@ -1,7 +1,15 @@
+name: release
+
 on:
   release:
     types: [created]
-name: release
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -10,55 +18,149 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
+
       - run: npm ci
+
+      - id: pack
+        name: Pack and validate tarball before cloud authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg_name="$(jq -er '.name' package.json)"
+          pkg_version="$(jq -er '.version' package.json)"
+          if [ "${pkg_name}" != "@google/clasp" ]; then
+            echo "::error::Unexpected package name '${pkg_name}'"
+            exit 1
+          fi
+
+          pack_dir="${RUNNER_TEMP}/npm-pack"
+          rm -rf "${pack_dir}"
+          mkdir -p "${pack_dir}"
+          # Pack compiled package (built via prepare in npm ci) prior to cloud auth.
+          npm pack --pack-destination "${pack_dir}" >/dev/null
+          shopt -s nullglob
+          tarballs=("${pack_dir}"/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 packed tarball in ${pack_dir}, found ${#tarballs[@]}"
+            exit 1
+          fi
+          tarball="${tarballs[0]}"
+          tar_entries="$(tar -tzf "${tarball}")"
+          if ! printf '%s\n' "${tar_entries}" | grep -Fxq 'package/build/src/index.js'; then
+            echo "::error::Expected file package/build/src/index.js in tarball: ${tarball}"
+            printf '%s\n' "${tar_entries}"
+            exit 1
+          fi
+          if printf '%s\n' "${tar_entries}" | grep -Eq '(^|/)(gha-creds-[^/]*\.json|\.npmrc|manifest\.json)$'; then
+            echo "::error::Unexpected credential or manifest file detected in tarball: ${tarball}"
+            printf '%s\n' "${tar_entries}"
+            exit 1
+          fi
+
+          {
+            echo "name=${pkg_name}"
+            echo "version=${pkg_version}"
+            echo "tarball=${tarball}"
+          } >> "${GITHUB_OUTPUT}"
+
       - name: Authenticate to Google Cloud for OSS Exit Gate
-        id: auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          token_format: 'access_token'
           workload_identity_provider: 'projects/305452601764/locations/global/workloadIdentityPools/builders/providers/github'
 
       - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
-      - name: Clean up stale releases from staging repo
-        run: |
-          # clean up stale releases from staging repo
-          packages=$(gcloud artifacts packages list \
-              --project="oss-exit-gate-prod" \
-              --location="us" \
-              --repository="clasp--npm" \
-              --format="value(name)" 2>/dev/null)
-
-          echo "${packages}" | xargs -r -I {} sh -c '
-              package_name=$(basename "{}")
-              echo "Deleting package: $package_name..."
-              gcloud artifacts packages delete "{}" \
-                  --project="oss-exit-gate-prod" \
-                  --location="us" \
-                  --repository="clasp--npm" \
-                  --quiet
-          '
-
-      - name: Stage to Artifact Registry and trigger OSS Exit Gate
+      - name: Stage tarball to Artifact Registry and trigger OSS Exit Gate
+        shell: bash
         env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PACKAGE_NAME: ${{ steps.pack.outputs.name }}
+          PACKAGE_VERSION: ${{ steps.pack.outputs.version }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          AR_PROJECT: oss-exit-gate-prod
+          AR_LOCATION: us
+          AR_REPO: clasp--npm
+          REGISTRY_HOST: us-npm.pkg.dev/oss-exit-gate-prod/clasp--npm
+          REGISTRY_URL: https://us-npm.pkg.dev/oss-exit-gate-prod/clasp--npm/
+          MANIFEST_BUCKET: gs://oss-exit-gate-prod-projects-bucket/clasp/npm/manifests
         run: |
-          cat << 'NPMRC' > "$HOME/.npmrc"
-          registry=https://us-npm.pkg.dev/oss-exit-gate-prod/clasp--npm/
-          //us-npm.pkg.dev/oss-exit-gate-prod/clasp--npm/:always-auth=true
-          //us-npm.pkg.dev/oss-exit-gate-prod/clasp--npm/:_authToken=${ACCESS_TOKEN}
+          set -euo pipefail
+          umask 077
+
+          npmrc_path="$(mktemp "${RUNNER_TEMP}/exit-gate-npmrc.XXXXXX")"
+          manifest_path="$(mktemp "${RUNNER_TEMP}/exit-gate-manifest.XXXXXX.json")"
+          trap 'rm -f "${npmrc_path}" "${manifest_path}" "${TARBALL}"' EXIT
+
+          # Remove only a previously staged copy of this exact version, if any.
+          existing_pkg="$(gcloud artifacts packages list \
+            --project="${AR_PROJECT}" \
+            --location="${AR_LOCATION}" \
+            --repository="${AR_REPO}" \
+            --format=json | jq -r --arg pkg "${PACKAGE_NAME}" \
+              '.[] | select(.name == $pkg or (.name | endswith("/packages/" + $pkg)) or (.name | endswith("/packages/" + ($pkg | @uri)))) | .name')"
+
+          if [ -n "${existing_pkg}" ]; then
+            existing_ver="$(gcloud artifacts versions list \
+              --project="${AR_PROJECT}" \
+              --location="${AR_LOCATION}" \
+              --repository="${AR_REPO}" \
+              --package="${PACKAGE_NAME}" \
+              --format=json | jq -r --arg ver "${PACKAGE_VERSION}" \
+                '.[] | select(.name == $ver or (.name | endswith("/versions/" + $ver)) or (.name | endswith("/versions/" + ($ver | @uri)))) | .name')"
+            if [ -n "${existing_ver}" ]; then
+              gcloud artifacts versions delete "${PACKAGE_VERSION}" \
+                --project="${AR_PROJECT}" \
+                --location="${AR_LOCATION}" \
+                --repository="${AR_REPO}" \
+                --package="${PACKAGE_NAME}" \
+                --delete-tags \
+                --quiet
+            fi
+          fi
+
+          ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          if [ -z "${ACCESS_TOKEN}" ]; then
+            echo "::error::Failed to obtain OAuth access token from gcloud."
+            exit 1
+          fi
+          echo "::add-mask::${ACCESS_TOKEN}"
+
+          cat <<NPMRC > "${npmrc_path}"
+          registry=${REGISTRY_URL}
+          //${REGISTRY_HOST}/:_authToken=${ACCESS_TOKEN}
+          //${REGISTRY_HOST}/:always-auth=true
           NPMRC
-          trap 'rm -f "$HOME/.npmrc"' EXIT
-          npm publish --access public --registry="https://us-npm.pkg.dev/oss-exit-gate-prod/clasp--npm/"
-          cat << 'MANIFEST' > manifest.json
-          {
-            "publish_all": true
-          }
-          MANIFEST
-          gcloud storage cp manifest.json "gs://oss-exit-gate-prod-projects-bucket/clasp/npm/manifests/manifest-${RUN_ID}-${RUN_ATTEMPT}.json"
+
+          NPM_CONFIG_USERCONFIG="${npmrc_path}" npm publish "${TARBALL}" \
+            --ignore-scripts \
+            --registry="${REGISTRY_URL}" \
+            --access public \
+            --provenance=false
+
+          jq -n \
+            --arg pkg "${PACKAGE_NAME}" \
+            --arg ver "${PACKAGE_VERSION}" \
+            '{
+              publish_all: false,
+              publishing_groups: [
+                {
+                  packages: [
+                    { name: $pkg, version: $ver }
+                  ]
+                }
+              ]
+            }' > "${manifest_path}"
+
+          gcloud storage cp --if-generation-match=0 \
+            "${manifest_path}" \
+            "${MANIFEST_BUCKET}/manifest-${PACKAGE_VERSION}-${RUN_ID}-${RUN_ATTEMPT}.json"
+
+          echo "Release manifest uploaded for ${PACKAGE_NAME}@${PACKAGE_VERSION}. npm publication will complete asynchronously."
