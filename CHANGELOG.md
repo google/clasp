@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.1](https://github.com/google/clasp/compare/v3.5.0...v3.5.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **logs:** emit valid JSON and remove debug output ([#1189](https://github.com/google/clasp/issues/1189)) ([9b543dc](https://github.com/google/clasp/commit/9b543dc7464a2cef0026c5bc092369e571e54f53))
+
 ## [3.5.0](https://github.com/google/clasp/compare/v3.4.1...v3.5.0) (2026-12-03)
 
 
