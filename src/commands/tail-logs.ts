@@ -81,7 +81,6 @@ export const command = new Command('tail-logs')
 
     assertGcpProjectConfigured(clasp);
 
-    console.log('PAST', clasp.project.projectId);
     await fetchAndPrintLogs();
 
     if (watch) {
@@ -116,23 +115,22 @@ function formatEntry(entry: loggingV2.Schema$LogEntry, options: FormatOptions): 
     return undefined;
   }
 
+  if (options.json) {
+    return JSON.stringify(entry);
+  }
+
   let functionName = resource.labels?.['function_name'] ?? 'N/A';
   let payloadData = '';
+  const {jsonPayload, textPayload} = entry;
 
-  if (options.json) {
-    payloadData = JSON.stringify(entry, null, 2);
+  if (textPayload) {
+    payloadData = textPayload;
+  } else if (jsonPayload && jsonPayload.message) {
+    payloadData = jsonPayload.message;
+  } else if (jsonPayload) {
+    payloadData = JSON.stringify(jsonPayload);
   } else {
-    const {jsonPayload, textPayload} = entry;
-
-    if (textPayload) {
-      payloadData = textPayload;
-    } else if (jsonPayload && jsonPayload.message) {
-      payloadData = jsonPayload.message;
-    } else if (jsonPayload) {
-      payloadData = JSON.stringify(jsonPayload);
-    } else {
-      return undefined;
-    }
+    return undefined;
   }
 
   const colorizer = severityColor[severity!];
