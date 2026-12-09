@@ -125,7 +125,7 @@ function formatEntry(entry: loggingV2.Schema$LogEntry, options: FormatOptions): 
 
   if (textPayload) {
     payloadData = textPayload;
-  } else if (jsonPayload && jsonPayload.message) {
+  } else if (typeof jsonPayload?.message === 'string' && jsonPayload.message) {
     payloadData = jsonPayload.message;
   } else if (jsonPayload) {
     payloadData = JSON.stringify(jsonPayload);
