@@ -148,12 +148,16 @@ jobs:
           jq -n \
             --arg pkg "${PACKAGE_NAME}" \
             --arg ver "${PACKAGE_VERSION}" \
-            '{
+            '(if ($pkg | test("^@[^/]+/[^/]+$"))
+              then ($pkg | split("/") | { namespace: .[0], name: .[1] })
+              else { namespace: "", name: $pkg }
+            end) as $p
+            | {
               publish_all: false,
               publishing_groups: [
-                {
+                (if $p.namespace != "" then { namespace: $p.namespace } else {} end) + {
                   packages: [
-                    { name: $pkg, version: $ver }
+                    { name: $p.name, version: $ver }
                   ]
                 }
               ]
