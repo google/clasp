@@ -440,7 +440,7 @@ export class Project {
    * @returns {Promise<void>} A promise that resolves when the settings are written.
    * @throws {Error} If the script is not configured or there's a file system error.
    */
-  async updateSettings(): Promise<void> {
+  async updateSettings(filePushOrder: string[] = []): Promise<void> {
     debug('Updating settings');
     assertScriptConfigured(this.options);
 
@@ -453,7 +453,7 @@ export class Project {
       scriptExtensions: this.options.files.fileExtensions['SERVER_JS'],
       htmlExtensions: this.options.files.fileExtensions['HTML'],
       jsonExtensions: this.options.files.fileExtensions['JSON'],
-      filePushOrder: [],
+      filePushOrder,
       skipSubdirectories: this.options.files.skipSubdirectories,
     };
     await fs.writeFile(this.options.configFilePath, JSON.stringify(settings, null, 2));
@@ -470,7 +470,7 @@ export class Project {
     debug('Setting project ID %s in file %s', projectId, this.options.configFilePath);
     assertScriptConfigured(this.options);
     this.options.project.projectId = projectId;
-    await this.updateSettings();
+    await this.updateSettings(this.options.files.filePushOrder);
   }
 
   /**

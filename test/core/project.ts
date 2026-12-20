@@ -14,6 +14,7 @@
 
 // This file contains tests for the core project management functionalities.
 
+import fs from 'fs';
 import path from 'path';
 
 import {fileURLToPath} from 'url';
@@ -370,6 +371,22 @@ describe('Project operations', function () {
         credentials: mockCredentials(),
       });
       await clasp.project.updateSettings();
+    });
+
+    it('should keep filePushOrder when setting the project ID', async function () {
+      mockfs({
+        '.clasp.json': JSON.stringify({
+          scriptId: 'mock-script-id',
+          filePushOrder: ['first.js', 'second.js'],
+        }),
+      });
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      await clasp.project.setProjectId('mock-gcp-project');
+      const settings = JSON.parse(fs.readFileSync('.clasp.json', 'utf8'));
+      expect(settings.projectId).to.equal('mock-gcp-project');
+      expect(settings.filePushOrder).to.deep.equal(['first.js', 'second.js']);
     });
 
     it('should get project ID', async function () {
