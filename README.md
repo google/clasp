@@ -804,7 +804,8 @@ Using clasp for your project? Add a README badge to show it off: [![clasp](https
 
 ## Develop clasp
 
-See [the develop guide](docs/develop.md) for instructions on how to build `clasp`. It's not that hard!
+Run `npm ci` from the repository root to install dependencies and compile `clasp`.
+Run `npm run compile` to rebuild after changing the source.
 
 ## Contributing
 
