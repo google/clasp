@@ -31,6 +31,7 @@ const __dirname = path.dirname(__filename);
 
 describe('Consistency between imported and registered commands', () => {
   const expectedCommands = [
+    'chat',
     'clone-script',
     'create-deployment',
     'create-script',
