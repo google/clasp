@@ -141,6 +141,35 @@ describe('Service operations', function () {
       expect(manifest.dependencies?.enabledAdvancedServices).to.containSubset([{serviceId: 'docs'}]);
     });
 
+    for (const [serviceId, serviceName] of [
+      ['calendar', 'calendar-json.googleapis.com'],
+      ['peopleapi', 'people.googleapis.com'],
+    ]) {
+      it(`should enable ${serviceId} using the ${serviceName} service`, async function () {
+        mockEnableService({
+          projectId: 'mock-gcp-project',
+          serviceName,
+        });
+        const clasp = await initClaspInstance({
+          credentials: mockCredentials(),
+        });
+        await clasp.services.enableService(serviceId);
+        const manifest = await clasp.project.readManifest();
+        expect(manifest.dependencies?.enabledAdvancedServices).to.containSubset([{serviceId}]);
+      });
+
+      it(`should disable ${serviceId} using the ${serviceName} service`, async function () {
+        mockDisableService({
+          projectId: 'mock-gcp-project',
+          serviceName,
+        });
+        const clasp = await initClaspInstance({
+          credentials: mockCredentials(),
+        });
+        await clasp.services.disableService(serviceId);
+      });
+    }
+
     it('should disable an api in manifest', async function () {
       mockDisableService({
         projectId: 'mock-gcp-project',
