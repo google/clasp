@@ -95,6 +95,26 @@ describe('Tail logs command', function () {
       expect(lines.map(line => JSON.parse(line).textPayload)).to.have.members(['first log', 'second log']);
     });
 
+    it('should print structured logs with a non-string message', async function () {
+      const entries = [42, {orderId: 7}, 'plain text'].map((message, index) => ({
+        timestamp: `2023-10-27T10:00:0${index}Z`,
+        logName: 'projects/mock-gcp-project/logs/stdout',
+        severity: 'INFO',
+        insertId: `test-insert-id-${index}`,
+        resource: {
+          type: 'app_script_function',
+          labels: {project_id: 'mock-gcp-project', function_name: 'myFunction'},
+        },
+        jsonPayload: {message},
+      }));
+      mockListLogEntries({projectId: 'mock-gcp-project', entries});
+      const out = await runCommand(['tail-logs']);
+      expect(out.stdout).to.contain('{"message":42}');
+      expect(out.stdout).to.contain('{"message":{"orderId":7}}');
+      expect(out.stdout).to.contain('plain text');
+      expect(out.stdout).to.not.contain('{"message":"plain text"}');
+    });
+
     it('should print logs without timestamps', async function () {
       mockListLogEntries({
         projectId: 'mock-gcp-project',
