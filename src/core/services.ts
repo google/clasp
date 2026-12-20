@@ -28,6 +28,16 @@ import {fetchWithPages} from './utils.js';
 
 const debug = Debug('clasp:core');
 
+// Advanced service IDs whose Service Usage name is not `<serviceId>.googleapis.com`.
+const GCP_SERVICE_NAMES: Record<string, string> = {
+  calendar: 'calendar-json.googleapis.com',
+  peopleapi: 'people.googleapis.com',
+};
+
+function gcpServiceName(serviceId: string) {
+  return GCP_SERVICE_NAMES[serviceId] ?? `${serviceId}.googleapis.com`;
+}
+
 /**
  * Represents a Google Cloud Platform service or an Advanced Google Service.
  * @property {string} id - The unique identifier of the service (e.g., 'sheets.googleapis.com').
@@ -217,9 +227,9 @@ export class Services {
     await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
 
     // Enable the corresponding service in the GCP project via the Service Usage API.
-    debug('Enabling GCP service %s.googleapis.com', serviceName);
+    debug('Enabling GCP service %s', gcpServiceName(serviceName));
     const serviceUsage = google.serviceusage({version: 'v1', auth: this.options.credentials});
-    const resourceName = `projects/${projectId}/services/${serviceName}.googleapis.com`; // Construct the service resource name.
+    const resourceName = `projects/${projectId}/services/${gcpServiceName(serviceName)}`; // Construct the service resource name.
     try {
       await serviceUsage.services.enable({name: resourceName});
     } catch (error) {
@@ -285,9 +295,9 @@ export class Services {
     }
 
     // Disable the corresponding service in the GCP project via the Service Usage API.
-    debug('Disabling GCP service %s.googleapis.com', serviceName);
+    debug('Disabling GCP service %s', gcpServiceName(serviceName));
     const serviceUsage = google.serviceusage({version: 'v1', auth: this.options.credentials});
-    const resourceName = `projects/${projectId}/services/${serviceName}.googleapis.com`; // Construct the service resource name.
+    const resourceName = `projects/${projectId}/services/${gcpServiceName(serviceName)}`; // Construct the service resource name.
     try {
       await serviceUsage.services.disable({name: resourceName});
     } catch (error) {
