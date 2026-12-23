@@ -19,7 +19,7 @@ import {Command} from 'commander';
 import fs from 'fs/promises';
 import inquirer from 'inquirer';
 import {Clasp} from '../core/clasp.js';
-import {ProjectFile, isInside} from '../core/files.js';
+import {ProjectFile, isInside, isSamePath} from '../core/files.js';
 import {intl} from '../intl.js';
 import {GlobalOptions, isInteractive, withSpinner} from './utils.js';
 
@@ -148,7 +148,7 @@ async function deleteLocalFiles(clasp: Clasp, filesToDelete: ProjectFile[], forc
   const absoluteContentDir = path.resolve(clasp.files.contentDir);
   const realContentDir = await fs.realpath(absoluteContentDir).catch(() => absoluteContentDir);
   const allowSymlinks = clasp.files.allowSymlinks;
-  if (!allowSymlinks && realContentDir !== absoluteContentDir) {
+  if (!allowSymlinks && !isSamePath(realContentDir, absoluteContentDir)) {
     throw new Error(`Security Error: Content directory is a symlink. Possible race attack.`);
   }
 
@@ -194,12 +194,12 @@ async function isSafeToDelete(targetPath: string, realContentDir: string, allowS
 
   if (!allowSymlinks) {
     const parentDir = path.dirname(targetPath);
-    if (parentDir !== realContentDir) {
+    if (!isSamePath(parentDir, realContentDir)) {
       let current = parentDir;
-      while (current !== realContentDir && current.length > realContentDir.length) {
+      while (!isSamePath(current, realContentDir) && current.length > realContentDir.length) {
         try {
           const realCurrent = await fs.realpath(current);
-          if (realCurrent !== current) {
+          if (!isSamePath(realCurrent, current)) {
             return false;
           }
         } catch {

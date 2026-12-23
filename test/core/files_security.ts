@@ -334,4 +334,58 @@ describe('File operations security', function () {
       expect(skipped).to.be.empty;
     });
   });
+
+  // Uses real files, because mock-fs paths are case-sensitive on all platforms.
+  describe('Current directory in a different case than on disk', function () {
+    const originalCwd = process.cwd();
+    let projectDir: string;
+
+    beforeEach(function () {
+      if (process.platform !== 'win32') {
+        this.skip();
+      }
+      mockfs.restore();
+      projectDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'Clasp-Project-')));
+      fs.writeFileSync(path.join(projectDir, '.clasp.json'), JSON.stringify({scriptId: 'mock-script-id'}));
+      fs.writeFileSync(path.join(projectDir, 'Code.js'), 'function test() {}');
+      fs.mkdirSync(path.join(projectDir, 'Lib'));
+      fs.writeFileSync(path.join(projectDir, 'Lib', 'Util.js'), 'function util() {}');
+      process.chdir(projectDir.toLowerCase());
+    });
+
+    afterEach(function () {
+      process.chdir(originalCwd);
+      if (projectDir) {
+        fs.rmSync(projectDir, {recursive: true, force: true});
+      }
+    });
+
+    it('should collect local files', async function () {
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      const {files, skipped} = await clasp.files.collectLocalFiles();
+      expect(files.map(f => f.remotePath)).to.have.members(['Code', 'Lib/Util']);
+      expect(skipped.map(f => f.localPath)).to.not.include(path.join('Lib', 'Util.js'));
+    });
+
+    it('should pull files', async function () {
+      nock('https://script.googleapis.com')
+        .get(/\/v1\/projects\/.*\/content/)
+        .reply(200, {
+          scriptId: 'mock-script-id',
+          files: [
+            {name: 'Code', type: 'SERVER_JS', source: '// new code'},
+            {name: 'Lib/Util', type: 'SERVER_JS', source: '// new util'},
+          ],
+        });
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      const {writeResult} = await clasp.files.pull();
+      expect(writeResult.skipped).to.be.empty;
+      expect(fs.readFileSync(path.join(projectDir, 'Code.js'), 'utf8')).to.equal('// new code');
+      expect(fs.readFileSync(path.join(projectDir, 'Lib', 'Util.js'), 'utf8')).to.equal('// new util');
+    });
+  });
 });
