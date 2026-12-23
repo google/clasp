@@ -77,6 +77,14 @@ export function isInside(parentPath: string, childPath: string): boolean {
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
+/**
+ * Checks if two absolute paths are the same, ignoring case on Windows. There the current
+ * directory keeps the case that the user typed, but `fs.realpath` returns the case on disk.
+ */
+export function isSamePath(pathA: string, pathB: string): boolean {
+  return path.relative(pathA, pathB) === '';
+}
+
 async function crawlLogicalSymlinks(
   base: string,
   current = base,
@@ -331,7 +339,7 @@ export class Files {
     const realContentDir = await fs.realpath(absoluteContentDir).catch(() => absoluteContentDir);
     const allowSymlinks = Boolean(this.options.files.allowSymlinks);
 
-    if (!allowSymlinks && realContentDir !== absoluteContentDir) {
+    if (!allowSymlinks && !isSamePath(realContentDir, absoluteContentDir)) {
       throw new Error(`Security Error: Content directory is a symlink. Possible race attack.`);
     }
 
@@ -372,12 +380,12 @@ export class Files {
         let hasParentSymlink = false;
         if (!allowSymlinks) {
           const parentDir = path.dirname(targetPath);
-          if (parentDir !== realContentDir) {
+          if (!isSamePath(parentDir, realContentDir)) {
             let current = parentDir;
-            while (current !== realContentDir && current.length > realContentDir.length) {
+            while (!isSamePath(current, realContentDir) && current.length > realContentDir.length) {
               try {
                 const realCurrent = await fs.realpath(current);
-                if (realCurrent !== current) {
+                if (!isSamePath(realCurrent, current)) {
                   hasParentSymlink = true;
                   break;
                 }
@@ -687,7 +695,7 @@ export class Files {
     }
 
     const realContentDir = await fs.realpath(absoluteContentDir).catch(() => absoluteContentDir);
-    if (!allowSymlinks && realContentDir !== absoluteContentDir) {
+    if (!allowSymlinks && !isSamePath(realContentDir, absoluteContentDir)) {
       throw new Error(`Security Error: Content directory is a symlink. Possible race attack.`);
     }
 
@@ -715,13 +723,13 @@ export class Files {
       const parentDir = path.dirname(targetPath);
 
       //  Prevent symlink attacks in parent dirs
-      if (parentDir !== realContentDir) {
+      if (!isSamePath(parentDir, realContentDir)) {
         let current = parentDir;
 
-        while (current !== realContentDir && current.length > realContentDir.length) {
+        while (!isSamePath(current, realContentDir) && current.length > realContentDir.length) {
           try {
             const realCurrent = await fs.realpath(current);
-            if (!allowSymlinks && realCurrent !== current) {
+            if (!allowSymlinks && !isSamePath(realCurrent, current)) {
               debug('Security: Parent dir is symlink: %s -> %s', current, realCurrent);
               skipped.push({localPath: file.localPath, reason: 'parent_symlink'});
               return;

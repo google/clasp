@@ -332,6 +332,47 @@ describe('Pull command', function () {
       expect(json.pulledFiles.length).to.equal(2);
     });
   });
+
+  // Uses real files, because mock-fs paths are case-sensitive on all platforms.
+  describe('With project, current directory in a different case than on disk', function () {
+    const originalCwd = process.cwd();
+    let projectDir: string;
+
+    beforeEach(function () {
+      if (process.platform !== 'win32') {
+        this.skip();
+      }
+      mockfs.restore();
+      projectDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'Clasp-Pull-')));
+      fs.writeFileSync(path.join(projectDir, '.clasp.json'), JSON.stringify({scriptId: 'mock-script-id'}));
+      fs.copyFileSync(
+        path.resolve(__dirname, '../../test/fixtures/dot-clasprc-authenticated.json'),
+        path.join(projectDir, '.clasprc.json'),
+      );
+      fs.mkdirSync(path.join(projectDir, 'Lib'));
+      fs.writeFileSync(path.join(projectDir, 'Lib', 'local-only.js'), 'console.log("local only");');
+      process.chdir(projectDir.toLowerCase());
+    });
+
+    afterEach(function () {
+      process.chdir(originalCwd);
+      if (projectDir) {
+        fs.rmSync(projectDir, {recursive: true, force: true});
+      }
+    });
+
+    it('should pull files and delete unused files', async function () {
+      mockScriptDownload({
+        scriptId: 'mock-script-id',
+      });
+      const out = await runCommand(['pull', '--auth', '.clasprc.json', '--deleteUnusedFiles', '--force']);
+      expect(out.stdout).to.contain(`Deleted ${path.normalize('Lib/local-only.js')}`);
+      expect(out.stdout).to.contain('Pulled 2 files');
+      expect(fs.existsSync(path.join(projectDir, 'Code.js'))).to.be.true;
+      expect(fs.existsSync(path.join(projectDir, 'Lib', 'local-only.js'))).to.be.false;
+    });
+  });
+
   describe('Without project, authenticated', function () {
     beforeEach(function () {
       mockfs({
