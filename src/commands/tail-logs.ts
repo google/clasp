@@ -46,11 +46,14 @@ export const command = new Command('tail-logs')
 
     let since: Date | undefined;
 
-    const fetchAndPrintLogs = async () => {
+    const fetchAndPrintLogs = async (maxPages?: number) => {
       const spinnerMsg = intl.formatMessage({
         defaultMessage: 'Fetching logs...',
       });
-      const entries = await withSpinner(spinnerMsg, async () => await clasp.logs.getLogEntries(since));
+      const entries = await withSpinner(
+        spinnerMsg,
+        async () => await clasp.logs.getLogEntries(since, maxPages ? {maxPages} : undefined),
+      );
       entries.results.reverse().forEach(entry => {
         if (entry.timestamp) {
           since = new Date(entry.timestamp);
@@ -84,10 +87,48 @@ export const command = new Command('tail-logs')
     await fetchAndPrintLogs();
 
     if (watch) {
-      const POLL_INTERVAL = 6000; // 6s
-      setInterval(async () => {
-        await fetchAndPrintLogs();
-      }, POLL_INTERVAL);
+      const POLL_INTERVAL = 6000; // 6s (<= 10 req/min with maxPages=1)
+      await new Promise<void>(resolve => {
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const cleanup = () => {
+          if (stopped) {
+            return;
+          }
+          stopped = true;
+          if (timer !== undefined) {
+            clearTimeout(timer);
+            timer = undefined;
+          }
+          process.off('SIGINT', cleanup);
+          process.off('SIGTERM', cleanup);
+          resolve();
+        };
+
+        const scheduleNext = () => {
+          if (stopped) {
+            return;
+          }
+          timer = setTimeout(async () => {
+            timer = undefined;
+            if (stopped) {
+              return;
+            }
+            try {
+              await fetchAndPrintLogs(1);
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              console.error(message);
+            }
+            scheduleNext();
+          }, POLL_INTERVAL);
+        };
+
+        process.on('SIGINT', cleanup);
+        process.on('SIGTERM', cleanup);
+        scheduleNext();
+      });
     }
   });
 

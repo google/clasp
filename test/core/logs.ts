@@ -148,6 +148,29 @@ describe('Log operations', function () {
       expect(logs.results.length).to.equal(1);
       expect(logs.results[0].logName).to.eql('projects/my-gcp-project/logs/stdout');
     });
+
+    it('should attribute quota via x-goog-user-project and respect maxPages', async function () {
+      const scope = nock('https://logging.googleapis.com')
+        .matchHeader('x-goog-user-project', 'mock-gcp-project')
+        .post(/\/v2\/entries:list/)
+        .reply(200, {
+          entries: [
+            {
+              timestamp: '2023-10-27T10:00:00Z',
+              logName: 'projects/mock-gcp-project/logs/stdout',
+              severity: 'INFO',
+            },
+          ],
+          nextPageToken: 'page-2-token',
+        });
+
+      const clasp = await initClaspInstance({
+        credentials: mockCredentials(),
+      });
+      const logs = await clasp.logs.getLogEntries(undefined, {maxPages: 1});
+      expect(logs.results.length).to.equal(1);
+      expect(scope.isDone()).to.equal(true);
+    });
   });
   describe('with invalid project, authenticated', function () {
     beforeEach(function () {
