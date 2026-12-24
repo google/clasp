@@ -129,6 +129,55 @@ describe('Tail logs command', function () {
       const out = await runCommand(['logs']);
       expect(out.stdout).to.contain('INFO');
     });
+
+    it('should exit gracefully on SIGINT when watching', async function () {
+      mockListLogEntries({
+        projectId: 'mock-gcp-project',
+      });
+      const realSetTimeout = globalThis.setTimeout;
+      const initialSigintCount = process.listenerCount('SIGINT');
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      });
+      try {
+        const commandPromise = runCommand(['tail-logs', '--watch']);
+        while (process.listenerCount('SIGINT') === initialSigintCount) {
+          await new Promise(resolve => realSetTimeout(resolve, 10));
+        }
+        process.emit('SIGINT', 'SIGINT');
+        const out = await commandPromise;
+        expect(out.stdout).to.contain('INFO');
+        expect(clock.countTimers()).to.equal(0);
+      } finally {
+        clock.restore();
+      }
+    });
+
+    it('should log transient polling errors and continue watching until SIGTERM', async function () {
+      mockListLogEntries({
+        projectId: 'mock-gcp-project',
+      });
+      const realSetTimeout = globalThis.setTimeout;
+      const initialSigtermCount = process.listenerCount('SIGTERM');
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      });
+      try {
+        const commandPromise = runCommand(['tail-logs', '--watch']);
+        while (process.listenerCount('SIGTERM') === initialSigtermCount) {
+          await new Promise(resolve => realSetTimeout(resolve, 10));
+        }
+        // Advance to trigger the first poll without a mocked response so it rejects.
+        await clock.tickAsync(6000);
+        process.emit('SIGTERM', 'SIGTERM');
+        const out = await commandPromise;
+        expect(out.stdout).to.contain('INFO');
+        expect(out.stderr).to.not.equal('');
+        expect(clock.countTimers()).to.equal(0);
+      } finally {
+        clock.restore();
+      }
+    });
   });
   describe('Without project, authenticated', function () {
     beforeEach(function () {

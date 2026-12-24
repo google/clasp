@@ -39,12 +39,13 @@ export class Logs {
    * Logs are fetched in descending order of timestamp.
    * @param {Date} [since] - Optional date to filter logs. Only entries with a timestamp
    * greater than or equal to this date will be returned.
+   * @param {object} [pageOptions] - Optional pagination bounds (`pageSize`, `maxPages`).
    * @returns {Promise<{results: logging_v2.Schema$LogEntry[], partialResults: boolean} | undefined>}
    * A promise that resolves to an object containing the log entries and a flag indicating
    * if results are partial (due to pagination limits), or undefined if an error occurs.
    * @throws {Error} If there's an API error or authentication/configuration issues.
    */
-  async getLogEntries(since?: Date) {
+  async getLogEntries(since?: Date, pageOptions?: {pageSize?: number; maxPages?: number}) {
     debug('Fetching logs');
     assertAuthenticated(this.options);
     assertGcpProjectConfigured(this.options);
@@ -59,20 +60,27 @@ export class Logs {
 
     try {
       return fetchWithPages(async (pageSize, pageToken) => {
-        const res = await logger.entries.list({
-          requestBody: {
-            resourceNames: [`projects/${projectId}`],
-            filter,
-            orderBy: 'timestamp desc',
-            pageSize,
-            pageToken,
+        const res = await logger.entries.list(
+          {
+            requestBody: {
+              resourceNames: [`projects/${projectId}`],
+              filter,
+              orderBy: 'timestamp desc',
+              pageSize,
+              pageToken,
+            },
           },
-        });
+          {
+            headers: {
+              'x-goog-user-project': projectId,
+            },
+          },
+        );
         return {
           results: res.data.entries || [],
           nextPageToken: res.data.nextPageToken,
         };
-      });
+      }, pageOptions);
     } catch (error) {
       handleApiError(error);
     }
