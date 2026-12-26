@@ -13,15 +13,18 @@
 // limitations under the License.
 
 // This file contains tests for the 'logout' command.
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {expect} from 'chai';
 import esmock from 'esmock';
-import {after, before, describe, it} from 'mocha';
+import {after, before, beforeEach, describe, it} from 'mocha';
 import mockfs from 'mock-fs';
+import {decodeCredential} from '../../src/auth/env_credential_store.js';
 import {buildScopes, mergeScopes, parseExtraScopes} from '../../src/commands/login.js';
 import {useChaiExtensions} from '../helpers.js';
-import {resetMocks, setupMocks} from '../mocks.js';
+import {forceInteractiveMode, resetMocks, setupMocks} from '../mocks.js';
 import type {CommandResult} from './utils.js';
 
 useChaiExtensions();
@@ -29,9 +32,29 @@ useChaiExtensions();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const fakeCredential = {
+  type: 'authorized_user',
+  client_id: 'client-id',
+  client_secret: 'client-secret',
+  refresh_token: 'refresh-token',
+  access_token: 'access-token',
+};
+
+// The answer the mocked prompt gives when login asks where to keep credentials.
+let promptAnswer = 'file';
+
 const genMockRunCommand = async (): Promise<(args: String[]) => Promise<CommandResult>> => {
   const mockedLoginModule = await esmock('../../src/commands/login.js', {
-    '../../src/auth/auth.js': {authorize: () => {}},
+    '../../src/auth/auth.js': {
+      // Stand in for the OAuth flow: it saves what it obtained into the store it is given.
+      authorize: async ({store, userKey}: {store: any; userKey: string}) => {
+        await store.save(userKey, fakeCredential);
+        return {};
+      },
+      getUnauthorizedOuth2Client: () => ({}),
+      getUserInfo: async () => ({email: 'user@example.com'}),
+    },
+    inquirer: {prompt: async () => ({destination: promptAnswer})},
   });
   const mockedProgramModule = await esmock('../../src/commands/program.js', {
     '../../src/commands/login.js': mockedLoginModule,
@@ -54,10 +77,68 @@ describe('Login command', function () {
       node_modules: mockfs.load(path.resolve(__dirname, '../../node_modules')),
     });
     runCommand = await genMockRunCommand();
+    forceInteractiveMode(false);
   });
 
   after(function () {
     resetMocks();
+  });
+
+  describe('Credential destination', function () {
+    // Point clasp at a credentials file in the mocked filesystem, never the real ~/.clasprc.json.
+    const clasprc = path.join(os.tmpdir(), 'login-test-clasprc.json');
+    const run = (args: string[]) => runCommand(['--auth', clasprc, ...args]);
+
+    beforeEach(function () {
+      fs.mkdirSync(os.tmpdir(), {recursive: true});
+      if (fs.existsSync(clasprc)) {
+        fs.unlinkSync(clasprc);
+      }
+      forceInteractiveMode(false);
+    });
+
+    it('saves to the credentials file by default when not interactive', async function () {
+      const result: CommandResult = await run(['login']);
+      expect(result.exitCode).to.equal(0);
+      expect(JSON.parse(fs.readFileSync(clasprc, 'utf8')).tokens.default.refresh_token).to.equal('refresh-token');
+      expect(result.stdout).not.to.contain('CLASP_CREDENTIALS');
+    });
+
+    it('--store env prints the credential and writes nothing to disk', async function () {
+      const result: CommandResult = await run(['login', '--store', 'env']);
+      expect(result.exitCode).to.equal(0);
+      expect(fs.existsSync(clasprc)).to.equal(false);
+      const match = result.stdout.match(/export CLASP_CREDENTIALS=(\S+)/);
+      expect(match).to.not.equal(null);
+      expect(decodeCredential(match![1]).refresh_token).to.equal('refresh-token');
+      expect(result.stdout).to.contain('op item create');
+    });
+
+    it('--store env --json returns the credential in JSON', async function () {
+      const result: CommandResult = await run(['login', '--store', 'env', '--json']);
+      const output = JSON.parse(result.stdout.slice(result.stdout.indexOf('{')));
+      expect(output.email).to.equal('user@example.com');
+      expect(decodeCredential(output.credentials).client_id).to.equal('client-id');
+      expect(fs.existsSync(clasprc)).to.equal(false);
+    });
+
+    it('asks in an interactive terminal and honors the answer', async function () {
+      forceInteractiveMode(true);
+      promptAnswer = 'env';
+      try {
+        const result: CommandResult = await run(['login']);
+        expect(result.exitCode).to.equal(0);
+        expect(fs.existsSync(clasprc)).to.equal(false);
+        expect(result.stdout).to.contain('export CLASP_CREDENTIALS=');
+      } finally {
+        promptAnswer = 'file';
+      }
+    });
+
+    it('rejects an unknown --store value', async function () {
+      const result: CommandResult = await run(['login', '--store', 'keychain']);
+      expect(result.exitCode).to.equal(1);
+    });
   });
 
   describe('Test defaults', function () {

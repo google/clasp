@@ -119,7 +119,7 @@ The following command provide basic Apps Script project management.
 clasp
 ```
 
-- [`clasp login [--no-localhost] [--creds <file>] [--use-project-scopes] [--include-clasp-scopes] [--extra-scopes <scopes>] [--redirect-port]`](#login)
+- [`clasp login [--no-localhost] [--creds <file>] [--use-project-scopes] [--include-clasp-scopes] [--extra-scopes <scopes>] [--redirect-port] [--store <file|env>]`](#login)
 - [`clasp logout`](#logout)
 - [`clasp show-authorized-user [--json]`](#show-authorized-user)
 - [`clasp create-script [--title <title>] [--type <type>] [--rootDir <dir>] [--parentId <id>]`](#create)
@@ -201,6 +201,20 @@ clasp clone # User not specified, runs using default credentials
 clasp login --user testaccount # Authorized new named credentials
 clasp run-function --user testaccount myFunction # Runs function as test account
 ```
+
+#### Keeping credentials out of `~/.clasprc.json`
+
+By default `clasp login` saves your credentials unencrypted in `~/.clasprc.json`, where any program running as you can read them. To keep them in a password manager instead, choose to print them when `clasp login` asks, or run `clasp login --store env`. Clasp prints a single-line value and does not write it to disk.
+
+When the `CLASP_CREDENTIALS` environment variable holds that value, clasp uses it instead of `~/.clasprc.json` and keeps refreshed access tokens in memory only. For example, with 1Password's `op` command-line tool:
+
+```sh
+op item create --category='API Credential' --title='clasp' --vault='Private' 'credential=<value>'
+export CLASP_CREDENTIALS="$(op read 'op://Private/clasp/credential')"
+clasp push
+```
+
+The value is the credential JSON, gzip-compressed and base64-encoded. Treat it like a password.
 
 ### Bring your own project/credentials
 
@@ -376,6 +390,7 @@ Logs the user in. Saves the client credentials to a `.clasprc.json` file in the 
 - `--include-clasp-scopes`: Include default clasp scopes in addition to project scopes from `appsscript.json`. Can only be used with `--use-project-scopes`.
 - `--extra-scopes <scopes>`: Include additional OAuth scopes as a comma-separated list (for example, `scopeA,scopeB`). Empty entries are rejected.
 - `--redirect-port <port>`: Specify a custom port for the local redirect server during the login process. Useful for environments where a specific port is required.
+- `--store <file|env>`: Where to keep the credentials. `file` saves them to `.clasprc.json`; `env` prints them, without saving, for a password manager to supply in the `CLASP_CREDENTIALS` environment variable. When omitted, clasp asks in an interactive terminal and otherwise uses `file`.
 
 #### Examples
 
@@ -386,6 +401,7 @@ Logs the user in. Saves the client credentials to a `.clasprc.json` file in the 
 - `clasp login --user test-user --use-project-scopes --include-clasp-scopes --creds client_secret.json`
 - `clasp login --user test-user --extra-scopes https://www.googleapis.com/auth/spreadsheets.readonly,https://www.googleapis.com/auth/drive.readonly --creds client_secret.json`
 - `clasp login --redirect-port 37473`
+- `clasp login --store env`
 
 ### Logout
 
