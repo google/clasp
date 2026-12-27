@@ -97,7 +97,7 @@ export function mockScriptDownload({
 }: {
   scriptId: string;
   version?: number;
-  files?: Array<{name: string; type: string; source: string}>;
+  files?: Array<{name: string; type: string; source?: string}>;
 }) {
   const query = version ? {versionNumber: version} : {};
   nock('https://script.googleapis.com').get(`/v1/projects/${scriptId}/content`).query(query).reply(200, {
