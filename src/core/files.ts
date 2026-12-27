@@ -452,8 +452,8 @@ export class Files {
         if (!stats?.isFile()) {
           return false; // Only consider files for ignore matching
         }
-        // Normalize file path relative to project root for consistent matching with ignorePatterns.
-        file = path.relative(this.options.files.projectRootDir, file);
+        // Normalize file path relative to the content directory for consistent matching with ignorePatterns.
+        file = path.relative(this.options.files.contentDir, file);
         // Check if the file is NOT in the list of files to keep (i.e., it should be ignored).
         const ignore = micromatch.not([file], ignorePatterns, {dot: true}).length === 0;
         return ignore;

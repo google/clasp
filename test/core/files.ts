@@ -731,4 +731,37 @@ describe('File operations', function () {
       expect(foundFiles).to.have.length(4);
     });
   });
+
+  // mock-fs does not emit file change events, so this suite uses a real temporary directory.
+  describe('when watching with rootDir and an ignore file', function () {
+    let projectDir: string;
+    let stopWatching: (() => Promise<void>) | undefined;
+
+    beforeEach(function () {
+      mockfs.restore();
+      // Resolve Windows short names (RUNNER~1), which fs.watch does not handle reliably.
+      projectDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'clasp-watch-')));
+      fs.mkdirSync(path.join(projectDir, 'src', 'tests'), {recursive: true});
+      fs.writeFileSync(path.join(projectDir, '.clasp.json'), JSON.stringify({scriptId: 'mock', rootDir: 'src'}));
+      fs.writeFileSync(path.join(projectDir, '.claspignore'), 'tests/**');
+      fs.writeFileSync(path.join(projectDir, 'src', 'Code.js'), '');
+      fs.writeFileSync(path.join(projectDir, 'src', 'tests', 'a.js'), '');
+    });
+
+    afterEach(async function () {
+      await stopWatching?.();
+      fs.rmSync(projectDir, {recursive: true, force: true});
+    });
+
+    it('should apply ignore patterns relative to rootDir', async function () {
+      const clasp = await initClaspInstance({configFile: path.join(projectDir, '.clasp.json')});
+      const changedFiles = await new Promise<string[]>(resolve => {
+        stopWatching = clasp.files.watchLocalFiles(() => {
+          fs.writeFileSync(path.join(projectDir, 'src', 'tests', 'a.js'), '// changed');
+          fs.writeFileSync(path.join(projectDir, 'src', 'Code.js'), '// changed');
+        }, resolve);
+      });
+      expect(changedFiles).to.deep.equal(['Code.js']);
+    });
+  });
 });
