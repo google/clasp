@@ -109,6 +109,16 @@ Or by referencing the configuration file included in the repository:
 claude mcp add-json clasp "$(cat claude-mcp.json)"
 ```
 
+### Connecting Rovo CLI
+
+After enabling the Apps Script API and running `clasp login`, run `rovo mcp` to edit
+[`~/.rovo/mcp.json`](https://community.atlassian.com/forums/discussion/3315222/introducing-rovo-cli-beta).
+Copy the `clasp` entry from [claude-mcp.json](./claude-mcp.json) into the
+`mcpServers` object alongside any existing servers. Set `"transport": "stdio"`
+inside the `clasp` entry, then save the file.
+
+Start a new Rovo CLI session and run `/mcp` to check the server status and available tools.
+
 ## Commands
 
 The following command provide basic Apps Script project management.
