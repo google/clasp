@@ -110,6 +110,27 @@ describe('Pull command', function () {
       expect(fs.existsSync('dist/dist')).to.be.false;
     });
 
+    it('should empty local files that are empty in the remote project', async function () {
+      mockfs({
+        'Code.js': 'function removedRemotely() {}',
+        '.clasp.json': mockfs.load(path.resolve(__dirname, '../../test/fixtures/dot-clasp-no-settings.json')),
+        [path.resolve(os.homedir(), '.clasprc.json')]: mockfs.load(
+          path.resolve(__dirname, '../../test/fixtures/dot-clasprc-authenticated.json'),
+        ),
+      });
+      mockScriptDownload({
+        scriptId: 'mock-script-id',
+        files: [
+          {name: 'appsscript', type: 'JSON', source: '{}'},
+          {name: 'Code', type: 'SERVER_JS'},
+          {name: 'New', type: 'SERVER_JS'},
+        ],
+      });
+      await runCommand(['pull']);
+      expect(fs.readFileSync('Code.js', 'utf8')).to.equal('');
+      expect(fs.readFileSync('New.js', 'utf8')).to.equal('');
+    });
+
     it('should pull a specific version', async function () {
       mockScriptDownload({
         scriptId: 'mock-script-id',

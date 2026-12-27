@@ -305,7 +305,7 @@ export class Files {
       const file: ProjectFile = {
         localPath,
         remotePath: f.name ?? undefined,
-        source: f.source ?? undefined,
+        source: f.source ?? '', // The API omits the source of empty files
         type: f.type ?? undefined,
       };
 
@@ -698,7 +698,7 @@ export class Files {
     const skipped: WriteFilesResult['skipped'] = [];
 
     const mapper = async (file: ProjectFile) => {
-      if (!file.source || !file.localPath) {
+      if (file.source === undefined || !file.localPath) {
         debug('Skipping invalid file');
         return;
       }
