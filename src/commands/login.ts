@@ -18,11 +18,17 @@
  * Clasp command method bodies.
  */
 
-import {Command, InvalidOptionArgumentError} from 'commander';
+import os from 'os';
+import path from 'path';
+import {Command, InvalidOptionArgumentError, Option} from 'commander';
+import inquirer from 'inquirer';
 import {AuthInfo, authorize, getUnauthorizedOuth2Client, getUserInfo} from '../auth/auth.js';
+import {StoredCredential} from '../auth/credential_store.js';
+import {CREDENTIALS_ENV_VAR, MemoryCredentialStore, encodeCredential} from '../auth/env_credential_store.js';
+import {FileCredentialStore} from '../auth/file_credential_store.js';
 import {Clasp} from '../core/clasp.js';
 import {intl} from '../intl.js';
-import {GlobalOptions} from './utils.js';
+import {GlobalOptions, isInteractive} from './utils.js';
 import {validateOptionInt} from './validate.js';
 
 const DEFAULT_SCOPES = [
@@ -89,6 +95,84 @@ interface CommandOptions extends GlobalOptions {
   readonly useProjectScopes?: boolean;
   readonly includeClaspScopes?: boolean;
   readonly extraScopes?: string[];
+  readonly store?: CredentialDestination;
+  readonly allowSymlinks?: boolean;
+}
+
+/** Where `clasp login` puts the credentials it obtains. */
+export type CredentialDestination = 'file' | 'env';
+
+/**
+ * Builds the text shown when the user chooses to keep their credential in a
+ * password manager: the environment variable to set, a 1Password `op` command
+ * to store it, and how to read it back.
+ * @param {string} encoded - The encoded credential.
+ * @param {string | null} [email] - The signed-in user's email, if known.
+ * @returns {string} Text to print.
+ */
+export function formatEnvCredentialInstructions(encoded: string, email?: string | null): string {
+  const usernameField = email ? ` 'username=${email}'` : '';
+  return [
+    '',
+    intl.formatMessage({
+      defaultMessage: 'Your credentials were NOT saved to disk. To use them, set this environment variable:',
+    }),
+    '',
+    `  export ${CREDENTIALS_ENV_VAR}=${encoded}`,
+    '',
+    intl.formatMessage({
+      defaultMessage: 'To store them in 1Password with its command-line tool (op):',
+    }),
+    '',
+    `  op item create --category='API Credential' --title='clasp' --vault='Private'${usernameField} 'credential=${encoded}'`,
+    '',
+    intl.formatMessage({
+      defaultMessage: 'Then load them when needed, for example in a direnv .envrc file:',
+    }),
+    '',
+    `  export ${CREDENTIALS_ENV_VAR}="$(op read 'op://Private/clasp/credential')"`,
+    '',
+    intl.formatMessage({
+      defaultMessage:
+        'This value is a long-lived login to your Google account. Treat it like a password: commands that contain it may be kept in your shell history.',
+    }),
+  ].join('\n');
+}
+
+async function chooseDestination(options: CommandOptions): Promise<CredentialDestination> {
+  if (options.store) {
+    return options.store;
+  }
+  if (options.json || !isInteractive()) {
+    return 'file'; // Keep the long-standing behavior for scripts.
+  }
+  const answer = await inquirer.prompt([
+    {
+      type: 'list',
+      name: 'destination',
+      message: intl.formatMessage({
+        defaultMessage: 'Where should clasp keep your credentials?',
+      }),
+      choices: [
+        {
+          name: intl.formatMessage({
+            defaultMessage: 'Save them unencrypted in ~/.clasprc.json (anything running as you can read them)',
+          }),
+          value: 'file',
+        },
+        {
+          name: intl.formatMessage(
+            {
+              defaultMessage: `Print them for a password manager, to be supplied in {envVar}`,
+            },
+            {envVar: CREDENTIALS_ENV_VAR},
+          ),
+          value: 'env',
+        },
+      ],
+    },
+  ]);
+  return answer.destination;
 }
 
 export const command = new Command('login')
@@ -106,6 +190,12 @@ export const command = new Command('login')
   .option('--extra-scopes <scopes>', 'Include additional OAuth scopes as a comma-separated list.', parseExtraScopes)
   .option('--redirect-port <port>', 'Specify a custom port for the redirect URL.', val =>
     validateOptionInt(val, 0, 65535),
+  )
+  .addOption(
+    new Option(
+      '--store <destination>',
+      `Where to keep the credentials: "file" saves them in the credentials file (~/.clasprc.json by default); "env" prints them for a password manager, to be supplied in the ${CREDENTIALS_ENV_VAR} environment variable. Asks when omitted in an interactive terminal; otherwise "file".`,
+    ).choices(['file', 'env']),
   )
   .action(async function (this: Command): Promise<void> {
     const options: CommandOptions = this.optsWithGlobals();
@@ -166,8 +256,10 @@ export const command = new Command('login')
       }
     }
 
+    // Hold the new credentials in memory until we know where they should go.
+    const pending = new MemoryCredentialStore();
     const credentials = await authorize({
-      store: auth.credentialStore,
+      store: pending,
       userKey: auth.user,
       oauth2Client,
       scopes,
@@ -176,13 +268,38 @@ export const command = new Command('login')
     });
 
     const user = await getUserInfo(credentials);
+    const obtained = (await pending.load(auth.user)) as StoredCredential;
+    const destination = await chooseDestination(options);
+
+    let encoded: string | undefined;
+    if (destination === 'env') {
+      encoded = encodeCredential(obtained);
+    } else {
+      const filePath = auth.authFilePath ?? path.join(os.homedir(), '.clasprc.json');
+      await new FileCredentialStore(filePath, options.allowSymlinks).save(auth.user, obtained);
+      if (auth.fromEnvironment && !options.json) {
+        const msg = intl.formatMessage(
+          {
+            defaultMessage: 'Note: {envVar} is set, so clasp will keep using it instead of {file} until you unset it.',
+          },
+          {envVar: CREDENTIALS_ENV_VAR, file: filePath},
+        );
+        console.error(msg);
+      }
+    }
 
     if (options.json) {
       const output = {
         email: user?.email,
+        ...(encoded ? {credentials: encoded} : {}),
       };
       console.log(JSON.stringify(output, null, 2));
       return;
+    }
+
+    if (encoded) {
+      console.log(formatEnvCredentialInstructions(encoded, user?.email));
+      console.log('');
     }
 
     const msg = intl.formatMessage(

@@ -16,6 +16,7 @@
 
 import {Command} from 'commander';
 import {AuthInfo} from '../auth/auth.js';
+import {CREDENTIALS_ENV_VAR} from '../auth/env_credential_store.js';
 import {intl} from '../intl.js';
 import {GlobalOptions} from './utils.js';
 
@@ -38,6 +39,23 @@ export const command = new Command('logout').description('Logout of clasp').acti
     if (options.json) {
       console.log(JSON.stringify({success: true}, null, 2));
     }
+    return;
+  }
+
+  if (auth.fromEnvironment) {
+    // Nothing on disk to delete: the login lives wherever CLASP_CREDENTIALS comes from.
+    if (options.json) {
+      console.log(JSON.stringify({success: false, reason: 'credentials-from-environment'}, null, 2));
+      return;
+    }
+    const msg = intl.formatMessage(
+      {
+        defaultMessage:
+          'Your credentials come from the {envVar} environment variable, so there is nothing to delete. Unset it, and remove it from your password manager, to log out.',
+      },
+      {envVar: CREDENTIALS_ENV_VAR},
+    );
+    console.log(msg);
     return;
   }
 

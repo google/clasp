@@ -23,6 +23,7 @@ import {GoogleAuth, OAuth2Client} from 'google-auth-library';
 import {google} from 'googleapis';
 import {AuthorizationCodeFlow} from './auth_code_flow.js';
 import {CredentialStore} from './credential_store.js';
+import {CREDENTIALS_ENV_VAR, EnvCredentialStore} from './env_credential_store.js';
 import {FileCredentialStore} from './file_credential_store.js';
 import {LocalServerAuthorizationCodeFlow} from './localhost_auth_code_flow.js';
 import {DEFAULT_CLASP_OAUTH_CLIENT_ID, DEFAULT_CLASP_OAUTH_CLIENT_SECRET} from './oauth_client.js';
@@ -47,6 +48,10 @@ export type AuthInfo = {
   credentials?: OAuth2Client;
   credentialStore?: CredentialStore;
   user: string;
+  /** Path of the credentials file used when credentials are saved to disk. */
+  authFilePath?: string;
+  /** True when credentials come from the CLASP_CREDENTIALS environment variable. */
+  fromEnvironment?: boolean;
 };
 
 /**
@@ -56,29 +61,38 @@ export type AuthInfo = {
  * @param {string} [options.userKey] - Identifier for the user credentials to load. Defaults to 'default'.
  * @param {boolean} [options.useApplicationDefaultCredentials] - Whether to use Application Default Credentials.
  * @param {boolean} [options.allowSymlinks] - Whether to allow symlinks for credential storage.
+ * If the CLASP_CREDENTIALS environment variable is set, credentials are read from it instead of
+ * the credentials file, and refreshed tokens are not written to disk.
  * @returns {Promise<AuthInfo>} An AuthInfo object with the credential store and potentially loaded credentials.
  */
 export async function initAuth(options: InitOptions): Promise<AuthInfo> {
   const rawPath = options.authFilePath ?? path.join(os.homedir(), '.clasprc.json');
   const authFilePath = path.resolve(rawPath);
-  const credentialStore = new FileCredentialStore(authFilePath, options.allowSymlinks);
+  const user = options.userKey ?? 'default';
 
-  debug('Initializing auth from %s', options.authFilePath);
   if (options.useApplicationDefaultCredentials) {
+    debug('Initializing auth from application default credentials');
     const credentials = await createApplicationDefaultCredentials();
     return {
       credentials,
-      credentialStore,
-      user: options.userKey ?? 'default',
+      credentialStore: new FileCredentialStore(authFilePath, options.allowSymlinks),
+      user,
+      authFilePath,
     };
   }
 
-  const credentials = await getAuthorizedOAuth2Client(credentialStore, options.userKey);
-  return {
-    credentials,
-    credentialStore,
-    user: options.userKey ?? 'default',
-  };
+  const encoded = process.env[CREDENTIALS_ENV_VAR];
+  if (encoded) {
+    debug('Initializing auth from the %s environment variable', CREDENTIALS_ENV_VAR);
+    const credentialStore = new EnvCredentialStore(encoded);
+    const credentials = await getAuthorizedOAuth2Client(credentialStore, user);
+    return {credentials, credentialStore, user, authFilePath, fromEnvironment: true};
+  }
+
+  debug('Initializing auth from %s', authFilePath);
+  const credentialStore = new FileCredentialStore(authFilePath, options.allowSymlinks);
+  const credentials = await getAuthorizedOAuth2Client(credentialStore, user);
+  return {credentials, credentialStore, user, authFilePath};
 }
 
 /**
