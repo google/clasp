@@ -689,7 +689,7 @@ INFO  Sat Apr 07 2019 10:58:31 GMT-0700 (PDT) myFunction      info message
 
 ### Run
 
-Remotely executes an Apps Script function.
+Remotely executes an Apps Script function. If the script throws an exception, clasp exits with status 1, including when using `--json`.
 
 The complete step-by-step information on how to use `clasp run` is available here: [Run](/docs/run.md)  
 Below is a short summary:

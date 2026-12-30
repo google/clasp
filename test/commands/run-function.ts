@@ -50,6 +50,47 @@ describe('Run function command', function () {
       });
     });
 
+    describe('when the script throws', function () {
+      const error = {
+        code: 3,
+        message: 'Script execution failed',
+        details: [{errorMessage: 'Invalid input', scriptStackTraceElements: [{function: 'myFunction', lineNumber: 2}]}],
+      };
+      let previousExitCode: typeof process.exitCode;
+
+      beforeEach(function () {
+        previousExitCode = process.exitCode;
+        process.exitCode = 0;
+      });
+
+      afterEach(function () {
+        process.exitCode = previousExitCode;
+      });
+
+      it('should report the exception and exit unsuccessfully', async function () {
+        nock('https://script.googleapis.com').post('/v1/scripts/mock-script-id:run').reply(200, {done: true, error});
+        const out = await runCommand(['run-function', 'myFunction']);
+        expect(out.stderr).to.contain('Invalid input');
+        expect(process.exitCode).to.equal(1);
+      });
+
+      it('should preserve the JSON error and exit unsuccessfully', async function () {
+        nock('https://script.googleapis.com').post('/v1/scripts/mock-script-id:run').reply(200, {done: true, error});
+        const out = await runCommand(['run-function', 'myFunction', '--json']);
+        expect(JSON.parse(out.stdout)).to.eql({error});
+        expect(process.exitCode).to.equal(1);
+      });
+
+      it('should report the API message when there are no execution details', async function () {
+        nock('https://script.googleapis.com')
+          .post('/v1/scripts/mock-script-id:run')
+          .reply(200, {done: true, error: {message: error.message}});
+        const out = await runCommand(['run-function', 'myFunction']);
+        expect(out.stderr).to.contain(error.message);
+        expect(process.exitCode).to.equal(1);
+      });
+    });
+
     it('should run a function as json', async function () {
       mockRunFunction({
         scriptId: 'mock-script-id',
