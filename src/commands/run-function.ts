@@ -72,6 +72,11 @@ export const command = new Command('run-function')
         return clasp.functions.runFunction(functionName, params, devMode, options.deploymentId);
       });
 
+      // A successful HTTP response can still carry a failed script execution.
+      if (result.error) {
+        process.exitCode = 1;
+      }
+
       if (options.json) {
         const output = {
           response: result.response?.result,
@@ -88,13 +93,16 @@ export const command = new Command('run-function')
       }
 
       // Handle the API response.
-      if (result.error && result.error.details) {
-        // If the API returned an error in the `error.details` field (common for script execution errors).
-        const {errorMessage, scriptStackTraceElements} = result.error.details[0];
+      if (result.error) {
+        const details = result.error.details?.[0];
         const msg = intl.formatMessage({
           defaultMessage: 'Exception:',
         });
-        console.error(`${chalk.red(msg)}`, errorMessage, scriptStackTraceElements || []);
+        console.error(
+          `${chalk.red(msg)}`,
+          details?.errorMessage ?? result.error.message,
+          details?.scriptStackTraceElements ?? [],
+        );
         return;
       }
 
