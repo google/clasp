@@ -51,7 +51,7 @@ describe('Open container command', function () {
 
     it('should open the container as json', async function () {
       const out = await runCommand(['open-container', '--json']);
-      expect(out.stdout).to.contain('https://drive.google.com/open');
+      expect(JSON.parse(out.stdout).url).to.contain('https://drive.google.com/open');
     });
   });
 });

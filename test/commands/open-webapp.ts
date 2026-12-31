@@ -59,7 +59,7 @@ describe('Open webapp command', function () {
         deploymentId: 'mock-deployment-id',
       });
       const out = await runCommand(['open-web-app', 'mock-deployment-id', '--json']);
-      expect(out.stdout).to.contain('https://script.google.com/macros/s/mock-deployment-id/exec');
+      expect(JSON.parse(out.stdout).url).to.contain('https://script.google.com/macros/s/mock-deployment-id/exec');
     });
   });
 });

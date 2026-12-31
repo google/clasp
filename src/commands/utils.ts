@@ -175,10 +175,11 @@ export function isInteractive() {
  * If a browser is not considered present (e.g., in some CI environments, or for testing),
  * it logs a message asking the user to open the URL manually.
  * @param {string} url - The URL to open.
+ * @param {boolean} silent - Suppress text messages when the caller provides its own output.
  * @returns {Promise<void | import('open').ChildProcess>} A promise that resolves when the URL is opened,
  * or void if a browser is not present. The child process from `open` is returned if a browser is used.
  */
-export async function openUrl(url: string) {
+export async function openUrl(url: string, silent = false) {
   if (!claspEnv.isBrowserPresent) {
     const msg = intl.formatMessage(
       {
@@ -188,7 +189,9 @@ export async function openUrl(url: string) {
         url,
       },
     );
-    console.log(msg);
+    if (!silent) {
+      console.log(msg);
+    }
     return;
   }
   const msg = intl.formatMessage(
@@ -199,6 +202,8 @@ export async function openUrl(url: string) {
       url,
     },
   );
-  console.log(msg);
+  if (!silent) {
+    console.log(msg);
+  }
   return await open(url, {wait: false});
 }

@@ -51,7 +51,7 @@ describe('Open credentials command', function () {
 
     it('should open the credentials page as json', async function () {
       const out = await runCommand(['open-credentials-setup', '--json']);
-      expect(out.stdout).to.contain('https://console.developers.google.com/apis/credentials');
+      expect(JSON.parse(out.stdout).url).to.contain('https://console.developers.google.com/apis/credentials');
     });
   });
 });

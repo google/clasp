@@ -51,7 +51,7 @@ describe('Open logs command', function () {
 
     it('should open the logs page as json', async function () {
       const out = await runCommand(['open-logs', '--json']);
-      expect(out.stdout).to.contain('https://console.cloud.google.com/logs/viewer');
+      expect(JSON.parse(out.stdout).url).to.contain('https://console.cloud.google.com/logs/viewer');
     });
   });
 });

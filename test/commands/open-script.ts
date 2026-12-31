@@ -49,9 +49,14 @@ describe('Open script command', function () {
       });
     });
 
+    it('should print the script editor URL', async function () {
+      const out = await runCommand(['open-script']);
+      expect(out.stdout).to.contain('https://script.google.com/d/mock-script-id/edit in your browser');
+    });
+
     it('should open the script editor as json', async function () {
       const out = await runCommand(['open-script', '--json']);
-      expect(out.stdout).to.contain('https://script.google.com/d/mock-script-id/edit');
+      expect(JSON.parse(out.stdout).url).to.contain('https://script.google.com/d/mock-script-id/edit');
     });
   });
 });
