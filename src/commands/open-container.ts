@@ -44,5 +44,5 @@ export const command = new Command('open-container')
     if (json) {
       console.log(JSON.stringify({url: url.toString()}, null, 2));
     }
-    await openUrl(url.toString());
+    await openUrl(url.toString(), json);
   });

@@ -51,7 +51,7 @@ describe('Open APIs command', function () {
 
     it('should open the apis console as json', async function () {
       const out = await runCommand(['open-api-console', '--json']);
-      expect(out.stdout).to.contain('https://console.developers.google.com/apis/dashboard');
+      expect(JSON.parse(out.stdout).url).to.contain('https://console.developers.google.com/apis/dashboard');
     });
   });
 });
