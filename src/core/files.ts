@@ -413,8 +413,9 @@ export class Files {
         let content: Buffer;
         try {
           content = await fs.readFile(localPath);
-        } catch {
-          return; // File read error
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new Error(`Unable to read ${localPath}: ${reason}`, {cause: error});
         }
         const source = content.toString();
         const checked = checkDuplicate({localPath, remotePath, source, type});
@@ -480,14 +481,14 @@ export class Files {
 
   /**
    * Compares local files with remote files (HEAD version) to identify changes.
-   * A file is considered changed if it's new locally or its content differs from the remote version.
+   * A file is changed if it is new, its content differs, or it exists only remotely.
    * @returns {Promise<ProjectFile[]>} A promise that resolves to an array of project files that have changed.
    */
   async getChangedFiles(): Promise<ProjectFile[]> {
     const [{files: localFiles}, remoteFiles] = await Promise.all([this.collectLocalFiles(), this.fetchRemote()]);
 
     // Iterate over local files and compare with their remote counterparts.
-    return localFiles.reduce((changed: ProjectFile[], localFile: ProjectFile) => {
+    const changed = localFiles.reduce((changed: ProjectFile[], localFile: ProjectFile) => {
       const remote = remoteFiles.find(f => f.localPath === localFile.localPath);
       // A file is considered changed if it doesn't exist remotely or if its source content differs.
       if (!remote || remote.source !== localFile.source) {
@@ -495,6 +496,15 @@ export class Files {
       }
       return changed;
     }, []);
+
+    // Pushing replaces the remote content, so remote files that no longer exist locally are changes too.
+    const localPaths = new Set(localFiles.map(f => f.localPath));
+    for (const remote of remoteFiles) {
+      if (!localPaths.has(remote.localPath)) {
+        changed.push(remote);
+      }
+    }
+    return changed;
   }
 
   /**
