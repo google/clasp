@@ -23,20 +23,14 @@ import {InvalidOptionArgumentError} from 'commander';
  * @returns {number} The valid integer value.
  * @throws {InvalidOptionArgumentError} If value is not an integer or out of bounds.
  */
-export const validateOptionInt = (val: any, startInclusive?: number, endInclusive?: number): number => {
-  let errorMsg = '';
-
-  // Commander already handles the case where the option was provided with no argument
-  if (val) {
-    if (!Number.isInteger(Number(val))) {
-      errorMsg = `'${val}' is not a valid integer.`;
-    } else {
-      if (startInclusive != null && endInclusive != null && (val < startInclusive || val > endInclusive)) {
-        errorMsg = `'${val}' should be >= ${startInclusive} and <= ${endInclusive}.`;
-      }
-    }
-
-    if (errorMsg) throw new InvalidOptionArgumentError(errorMsg);
+export const validateOptionInt = (val: string, startInclusive?: number, endInclusive?: number): number => {
+  const value = Number(val);
+  if (!/^[+-]?\d+$/.test(val.trim()) || !Number.isInteger(value)) {
+    throw new InvalidOptionArgumentError(`'${val}' is not a valid integer.`);
   }
-  return parseInt(val, 10);
+
+  if (startInclusive != null && endInclusive != null && (value < startInclusive || value > endInclusive)) {
+    throw new InvalidOptionArgumentError(`'${val}' should be >= ${startInclusive} and <= ${endInclusive}.`);
+  }
+  return value;
 };

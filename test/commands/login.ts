@@ -142,6 +142,14 @@ describe('Login command', function () {
       expect(result.exitCode).to.equal(0);
     });
 
+    for (const port of ['1e3', '0x1f90', '', '   ']) {
+      it(`rejects ${JSON.stringify(port)} instead of selecting a different port`, async function () {
+        const result = await runCommand(['login', '--redirect-port', port]);
+        expect(result.exitCode).to.equal(1);
+        expect(result.message).to.include('is not a valid integer');
+      });
+    }
+
     it('Test validation of invalid lower bound', async function () {
       const port = '-1';
       const result: CommandResult = await runCommand(['login', '--redirect-port', port]);
