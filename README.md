@@ -287,7 +287,7 @@ When running `clone` or `create`, a file named `.clasp.json` is created in the c
 {
   "scriptId": "",
   "rootDir": "build/",
-  "projectId": "project-id-xxxxxxxxxxxxxxxxxxx",
+  "projectId": "my-sample-project-191923",
   "fileExtension": "ts",
   "filePushOrder": ["file1.ts", "file2.ts"]
 }
@@ -309,14 +309,12 @@ Specifies the **local** directory in which clasp will store your project files. 
 
 ### `projectId` (optional)
 
-Specifies the id of the Google Cloud Platform project that clasp will target.
-You must [associate Google Script project with Google Cloud Platform](https://github.com/google/clasp/blob/master/docs/run.md#setup-instructions) beforehand.
+Specifies the ID of the Google Cloud project that clasp will use. To find the ID of the [standard Cloud project associated with your script](https://developers.google.com/apps-script/guides/cloud-platform-projects#access_standard_gcp_project):
 
-1. Run `clasp open`.
-1. Click `Resources > Cloud Platform project...`.
-1. Specify the project ID `project-id-xxxxxxxxxxxxxxxxxxx`.
+1. Run `clasp open-script`. In the Apps Script editor, open **Project Settings** and click the project number under **Google Cloud Project**.
+1. In the Google Cloud console, select **More > Project settings**. Copy **Project ID** into `.clasp.json` exactly as shown, not the numeric **Project number**.
 
-Even if you do not set this manually, clasp will ask this via a prompt to you at the required time.
+If this field is unset, `clasp setup-logs` can prompt for the ID in an interactive terminal. To link the script itself to a different Cloud project, follow the [setup instructions](docs/run.md#setup-instructions).
 
 ### `fileExtension` (deprecated, optional)
 
