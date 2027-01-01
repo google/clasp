@@ -733,6 +733,8 @@ Lists Google APIs that can be enabled as [Advanced Services](https://developers.
 
 Enables or disables APIs with the Google Cloud project. These APIs are used via services like GmailApp and Advanced Services like BigQuery.
 
+If `appsscript.json` already lists the same service and version under a custom `userSymbol`, `clasp enable-api` keeps that name without adding a second entry.
+
 The API name can be found using `clasp apis list`.
 
 - `clasp enable-api drive`

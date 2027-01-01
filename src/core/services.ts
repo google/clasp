@@ -199,10 +199,13 @@ export class Services {
 
     // Ensure the dependencies structure exists and add the service if not already present.
     if (manifest.dependencies?.enabledAdvancedServices) {
-      // Check if the service (by its userSymbol) is already in the manifest.
-      if (
-        manifest.dependencies.enabledAdvancedServices.findIndex(s => s.userSymbol === advancedService.userSymbol) === -1
-      ) {
+      // A project can expose the same service version under a custom symbol.
+      const alreadyEnabled = manifest.dependencies.enabledAdvancedServices.some(
+        service =>
+          service.userSymbol === advancedService.userSymbol ||
+          (service.serviceId === advancedService.serviceId && service.version === advancedService.version),
+      );
+      if (!alreadyEnabled) {
         manifest.dependencies.enabledAdvancedServices.push(advancedService);
       }
     } else if (manifest.dependencies) {
