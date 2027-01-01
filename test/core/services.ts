@@ -19,9 +19,11 @@ import path from 'path';
 
 import {fileURLToPath} from 'url';
 import {expect} from 'chai';
+import fs from 'fs/promises';
 import {OAuth2Client} from 'google-auth-library';
 import {afterEach, beforeEach, describe, it} from 'mocha';
 import mockfs from 'mock-fs';
+import nock from 'nock';
 import {initClaspInstance} from '../../src/core/clasp.js';
 import {useChaiExtensions} from '../helpers.js';
 import {
@@ -139,6 +141,19 @@ describe('Service operations', function () {
       await clasp.services.enableService('docs');
       const manifest = await clasp.project.readManifest();
       expect(manifest.dependencies?.enabledAdvancedServices).to.containSubset([{serviceId: 'docs'}]);
+    });
+
+    it('should keep a custom symbol when enabling an existing service', async function () {
+      const drive = {serviceId: 'drive', version: 'v3', userSymbol: 'MyDrive'};
+      await fs.writeFile('appsscript.json', JSON.stringify({dependencies: {enabledAdvancedServices: [drive]}}));
+      mockEnableService({projectId: 'mock-gcp-project', serviceName: 'drive.googleapis.com'});
+      const clasp = await initClaspInstance({credentials: mockCredentials()});
+
+      await clasp.services.enableService('drive');
+
+      const manifest = await clasp.project.readManifest();
+      expect(manifest.dependencies?.enabledAdvancedServices).to.eql([drive]);
+      expect(nock.isDone()).to.be.true;
     });
 
     it('should disable an api in manifest', async function () {
