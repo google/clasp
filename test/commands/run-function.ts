@@ -61,6 +61,26 @@ describe('Run function command', function () {
       expect(json.error).to.be.undefined;
     });
 
+    for (const params of ['', 'null', '{}', '1', '"hello"', '[']) {
+      it(`should reject --params ${JSON.stringify(params)} before running the function`, async function () {
+        const execution = nock('https://script.googleapis.com').post('/v1/scripts/mock-script-id:run').reply(200, {});
+        const out = await runCommand(['run-function', 'myFunction', '--params', params], false);
+        expect(out.exitCode).to.equal(1);
+        expect(out.stderr).to.include('--params must be a JSON array');
+        expect(execution.isDone()).to.be.false;
+      });
+    }
+
+    it('should preserve mixed values in a JSON parameter array', async function () {
+      const params = ['hello', 42, {key: 'value'}, false, null];
+      const execution = nock('https://script.googleapis.com')
+        .post('/v1/scripts/mock-script-id:run', {function: 'myFunction', parameters: params, devMode: true})
+        .reply(200, {done: true, response: {result: 'ok'}});
+      const out = await runCommand(['run-function', 'myFunction', '-p', JSON.stringify(params)], false);
+      expect(out.exitCode).to.equal(0);
+      expect(execution.isDone()).to.be.true;
+    });
+
     it('should run a non-dev function from an API executable deployment', async function () {
       nock('https://script.googleapis.com')
         .get('/v1/projects/mock-script-id/deployments')

@@ -710,7 +710,7 @@ Below is a short summary:
 - `<functionName>`: The name of the function in the script that you want to run.
 - `--nondev`: If true, runs the function in non-devMode.
 - `-d <deploymentId>` `--deployment-id <deploymentId>`: The deployment ID to execute the function from.
-- `-p <paramString>` `--params <paramString>`: A JSON string array of parameters to pass to the function
+- `-p <paramString>` `--params <paramString>`: A JSON array of parameters to pass to the function. Wrap a single object in an array, for example `'[{"key": "value"}]'`.
 
 #### Examples
 
