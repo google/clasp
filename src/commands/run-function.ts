@@ -24,7 +24,7 @@ import {GlobalOptions, isInteractive, withSpinner} from './utils.js';
 
 interface CommandOptions extends GlobalOptions {
   readonly nondev: boolean;
-  readonly params: string;
+  readonly params?: string;
   readonly deploymentId?: string;
 }
 
@@ -42,9 +42,16 @@ export const command = new Command('run-function')
     const devMode = !options.nondev; // Defaults to true
     let params: unknown[] = [];
 
-    if (options.params) {
-      // Parameters for the function are expected to be a JSON-encoded array.
-      params = JSON.parse(options.params);
+    if (options.params !== undefined) {
+      const message = intl.formatMessage({defaultMessage: '--params must be a JSON array.'});
+      try {
+        params = JSON.parse(options.params);
+      } catch {
+        this.error(message);
+      }
+      if (!Array.isArray(params)) {
+        this.error(message);
+      }
     }
 
     // If no function name is provided and the session is interactive,
